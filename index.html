@@ -166,12 +166,12 @@
     display: inline-flex; align-items: center; gap: 7px;
     font-size: .72rem; color: var(--muted); font-variant-numeric: tabular-nums;
     background: var(--surface-2); border: 1px solid var(--border);
-    padding: 4px 10px 4px 8px; border-radius: 999px; white-space: nowrap;
+    padding: 4px 8px 4px 10px; border-radius: 999px; white-space: nowrap;
     transition: background .25s, border-color .25s;
   }
   .batt svg { width: 24px; height: 12px; flex: none; }
   .batt .shell { fill: none; stroke: var(--muted); stroke-width: 1; }
-  .batt .tip { fill: var(--muted); }
+  .batt .nub { fill: var(--muted); }
   .batt .seg { fill: var(--border); transition: fill .3s; }
   .batt .seg.on { fill: var(--ok); }
   .batt.l2 .seg.on { fill: var(--warn); }
@@ -269,7 +269,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22V12"/><path d="M12 12c-4 0-6-2.5-6-6 4 0 6 2.5 6 6z"/><path d="M12 15c4 0 6-2.5 6-6-4 0-6 2.5-6 6z"/></svg>
           Na zewnątrz
         </div>
-        <div class="batt" id="out-batt" title="Bateria – brak danych"><svg viewBox="0 0 24 12" aria-hidden="true"><rect class="shell" x=".5" y=".5" width="20" height="11" rx="2"/><rect class="tip" x="21.5" y="4" width="2" height="4" rx=".5"/><rect class="seg" x="2.5" y="2.5" width="3.5" height="7" rx=".6"/><rect class="seg" x="7" y="2.5" width="3.5" height="7" rx=".6"/><rect class="seg" x="11.5" y="2.5" width="3.5" height="7" rx=".6"/><rect class="seg" x="16" y="2.5" width="3.5" height="7" rx=".6"/></svg><span class="bp">--</span><span class="bv"></span></div>
+        <div class="batt" id="out-batt" title="Bateria – brak danych"><span class="bv"></span><span class="bp">--</span><svg viewBox="0 0 24 12" aria-hidden="true"><rect class="shell" x=".5" y=".5" width="20" height="11" rx="2"/><rect class="nub" x="21.5" y="4" width="2" height="4" rx=".5"/><rect class="seg" x="2.5" y="2.5" width="3.5" height="7" rx=".6"/><rect class="seg" x="7" y="2.5" width="3.5" height="7" rx=".6"/><rect class="seg" x="11.5" y="2.5" width="3.5" height="7" rx=".6"/><rect class="seg" x="16" y="2.5" width="3.5" height="7" rx=".6"/></svg></div>
       </div>
       <div class="hero">
         <div>
@@ -303,7 +303,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>
           W domu
         </div>
-        <div class="batt" id="in-batt" title="Bateria – brak danych"><svg viewBox="0 0 24 12" aria-hidden="true"><rect class="shell" x=".5" y=".5" width="20" height="11" rx="2"/><rect class="tip" x="21.5" y="4" width="2" height="4" rx=".5"/><rect class="seg" x="2.5" y="2.5" width="3.5" height="7" rx=".6"/><rect class="seg" x="7" y="2.5" width="3.5" height="7" rx=".6"/><rect class="seg" x="11.5" y="2.5" width="3.5" height="7" rx=".6"/><rect class="seg" x="16" y="2.5" width="3.5" height="7" rx=".6"/></svg><svg class="plug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0zM12 17v5"/></svg><span class="bp">--</span><span class="bv"></span></div>
+        <div class="batt" id="in-batt" title="Bateria – brak danych"><span class="bv"></span><span class="bp">--</span><svg viewBox="0 0 24 12" aria-hidden="true"><rect class="shell" x=".5" y=".5" width="20" height="11" rx="2"/><rect class="nub" x="21.5" y="4" width="2" height="4" rx=".5"/><rect class="seg" x="2.5" y="2.5" width="3.5" height="7" rx=".6"/><rect class="seg" x="7" y="2.5" width="3.5" height="7" rx=".6"/><rect class="seg" x="11.5" y="2.5" width="3.5" height="7" rx=".6"/><rect class="seg" x="16" y="2.5" width="3.5" height="7" rx=".6"/></svg><svg class="plug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0zM12 17v5"/></svg></div>
       </div>
       <div class="hero">
         <div>
@@ -372,10 +372,10 @@
   function fmtTempHtml(v) {
     var n = parseFloat(v);
     if (isNaN(n)) return '--';
-    var fixed = n.toFixed(1);
-    var parts = fixed.split('.');
-    return parts[0] + '<span class="frac">,' + parts[1] + '</span>';
+    var t = Math.round(n * 10), a = Math.abs(t);   // bez "-0,0" i z właściwym minusem
+    return (t < 0 ? '-' : '') + Math.floor(a / 10) + '<span class="frac">,' + (a % 10) + '</span>';
   }
+  function fmtV(v) { return v.toFixed(2).replace('.', ',') + ' V'; }
 
   function hexToRgba(hex, a) {
     var n = parseInt(hex.slice(1), 16);
@@ -458,8 +458,8 @@
     for (var i = 0; i < segs.length; i++) segs[i].classList.toggle('on', i < level);
     chip.className = 'batt' + (level ? ' l' + level : '') + (pct !== null && pct < 10 ? ' low' : '');
     chip.querySelector('.bp').textContent = pct === null ? '--' : pct + '%';
-    chip.querySelector('.bv').textContent = pct === null ? '' : volts.toFixed(2) + ' V';
-    chip.title = pct === null ? 'Bateria – brak danych' : 'Bateria: ' + pct + '% · ' + volts.toFixed(2) + ' V';
+    chip.querySelector('.bv').textContent = pct === null ? '' : fmtV(volts);
+    chip.title = pct === null ? 'Bateria – brak danych' : 'Bateria: ' + fmtV(volts) + ' · ' + pct + '%';
     return pct;
   }
 
