@@ -100,7 +100,7 @@
     .grid { grid-template-columns: 1fr 1fr; grid-auto-flow: dense; }
     .card-outdoor { order: 2; }
     .card-indoor { order: 1; }
-    .card-indoor .hero { min-height: 5.125rem; }   /* kafelki w linii z tymi po stronie "Na zewnątrz" (tam wysokość nadaje ikona pogody) */
+    .card-indoor .hero { min-height: 5.125rem; }
   }
 
   .card {
@@ -109,6 +109,7 @@
     border-radius: 16px;
     padding: 16px;
     transition: background .25s, border-color .25s;
+    display: flex; flex-direction: column;
   }
   .card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
   .card-title {
@@ -119,11 +120,24 @@
   .card-title svg { width: 16px; height: 16px; }
 
   .hero { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; min-height: 60px; }
-  .hero-val { display: flex; align-items: baseline; gap: 2px; }
-  .hero-val .num { font-size: 3.2rem; font-weight: 200; line-height: 1; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
-  .hero-val .deg { font-size: 1.4rem; color: var(--muted); font-weight: 300; }
-  .hero-label { font-size: .75rem; color: var(--muted); margin-top: 4px; }
-  /* Ikona pogody po drugiej stronie kafelka: ikona na wysokości cyfr, opis pod nią (w linii z podpisem "Temperatura") */
+  .hero-val { display: flex; align-items: baseline; gap: 3px; }
+  .hero-val .num {
+    font-size: 3.15rem;
+    font-weight: 200;
+    line-height: 1;
+    letter-spacing: -1.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  .hero-val .num .frac {
+    font-size: 1.75rem;
+    font-weight: 300;
+    letter-spacing: -0.5px;
+    color: var(--muted);
+    margin-left: 1px;
+  }
+  .hero-val .deg { font-size: 1.35rem; color: var(--muted); font-weight: 300; margin-left: 2px; }
+  .hero-label { font-size: .75rem; color: var(--muted); margin-top: 5px; }
+
   .wx { display: flex; flex-direction: column; align-items: center; }
   .wx[hidden] { display: none; }
   .wx svg { flex: none; width: 56px; height: 56px; margin: -2.4px 0; overflow: visible; }
@@ -136,8 +150,7 @@
   @keyframes twinkle { 0%,100% { opacity: 1; } 50% { opacity: .25; } }
   @media (prefers-reduced-motion: reduce) { .wx * { animation: none !important; } }
 
-  .card { display: flex; flex-direction: column; }
-  .metrics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: auto; }   /* kafelki zawsze przy dolnej krawędzi karty, więc obie karty mają je w jednej linii */
+  .metrics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: auto; }
   .metric { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; transition: background .25s; }
   .metric .lbl {
     display: flex; align-items: center; gap: 6px;
@@ -147,9 +160,8 @@
   .metric .lbl svg { width: 13px; height: 13px; }
   .metric .val { font-size: 1.15rem; font-weight: 500; font-variant-numeric: tabular-nums; }
   .metric .val small { font-size: .72rem; font-weight: 400; color: var(--muted); margin-left: 2px; }
-  .metric.wide { grid-column: 1 / -1; }
 
-  /* Bateria jako chip w nagłówku kafelka (jak w rogu ekranu OLED): 4 segmenty + procent + napięcie */
+  /* Bateria jako chip w nagłówku kafelka */
   .batt {
     display: inline-flex; align-items: center; gap: 7px;
     font-size: .72rem; color: var(--muted); font-variant-numeric: tabular-nums;
@@ -170,11 +182,6 @@
   .batt .plug { display: none; width: 13px; height: 13px; color: var(--ok); }
   .batt.mains svg:not(.plug), .batt.mains .bv { display: none; }
   .batt.mains .plug { display: block; }
-  .bar.hum > i { background: #2f8cff; }
-
-  .bar { height: 6px; border-radius: 999px; background: var(--border); margin-top: 8px; overflow: hidden; }
-  .bar > i { display: block; height: 100%; width: 0; border-radius: 999px; background: var(--ok); transition: width .6s ease, background .3s; }
-  .battery-low { color: var(--bad); animation: blink 1s ease-in-out infinite; }
   @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: .55; } }
 
   /* Wykresy */
@@ -232,7 +239,6 @@
     position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
     font-size: .78rem; color: var(--muted); background: var(--msg-bg); border-radius: 10px;
   }
-
 </style>
 <script>
   (function () {
@@ -344,9 +350,9 @@
 
 <script>
   var CHANNEL = 2917455;
-  var STALE_MIN = 5;     // po ilu minutach bez nowych danych pokazać "Brak nowych danych" (żółta kropka)
-  var hasData = false;   // czy udało się już pobrać jakikolwiek pomiar
-  var OFFLINE_MIN = 30;  // po ilu minutach bez danych uznać stację za wyłączoną: "Offline" (czerwona kropka)
+  var STALE_MIN = 5;
+  var hasData = false;
+  var OFFLINE_MIN = 30;
   var days = 7;
 
   /* =====================================================
@@ -355,10 +361,22 @@
   function $(id) { return document.getElementById(id); }
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
   function num(v) { var n = parseFloat(v); return isNaN(n) ? null : n; }
+
+  // Dla wartości całkowitych (wilgotność, ciśnienie, punkt rosy)
   function fmt(v) {
     var n = parseFloat(v);
-    return isNaN(n) ? '--' : String(Math.round(n));   // 0 °C też jest poprawną wartością
+    return isNaN(n) ? '--' : String(Math.round(n));
   }
+
+  // Dla głównych temperatur: część całkowita + mniejsza część po przecinku w <span class="frac">
+  function fmtTempHtml(v) {
+    var n = parseFloat(v);
+    if (isNaN(n)) return '--';
+    var fixed = n.toFixed(1);
+    var parts = fixed.split('.');
+    return parts[0] + '<span class="frac">,' + parts[1] + '</span>';
+  }
+
   function hexToRgba(hex, a) {
     var n = parseInt(hex.slice(1), 16);
     return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
@@ -408,7 +426,6 @@
      Bateria / ikona pogody
      ===================================================== */
   function liIonPercent(v) {
-    // Krzywa rozładowania pojedynczego ogniwa Li-ion 18650 (1S)
     var curve = [
       [4.20, 100], [4.15, 100], [4.05, 95], [3.95, 85], [3.85, 75], [3.75, 60],
       [3.65, 45],  [3.55, 30],  [3.45, 20], [3.35, 10], [3.20, 5],  [3.00, 0]
@@ -422,7 +439,6 @@
   }
 
   function liIonPercent2S(v) {
-    // Krzywa rozładowania dwóch ogniw Li-ion 18650 szeregowo (2S: 4.66 V – 8.20 V)
     var curve = [
       [8.20, 100], [8.00, 95], [7.80, 85], [7.60, 75], [7.40, 60],
       [7.20, 45],  [7.00, 30], [6.80, 20], [6.50, 10], [6.00, 5],  [4.66, 0]
@@ -435,7 +451,6 @@
     return v >= 8.20 ? 100 : 0;
   }
 
-  // Chip baterii: cztery poziomy jak na OLED (>75% = 4, >50% = 3, >25% = 2, reszta = 1); zwraca procent
   function renderBattery(chip, volts, pctFn) {
     var pct = (pctFn || liIonPercent)(volts);
     var level = pct === null ? 0 : (pct > 75 ? 4 : (pct > 50 ? 3 : (pct > 25 ? 2 : 1)));
@@ -448,7 +463,6 @@
     return pct;
   }
 
-  // Zasilanie z sieci: zamiast pustej baterii pokazujemy wtyczkę i opis
   function renderMains(chip) {
     renderBattery(chip, 999);
     chip.classList.add('mains');
@@ -457,8 +471,8 @@
   }
 
   /* ---------- Generowana ikona pogody ---------- */
-  var LAT = 52.0, LON = 19.5;   // ustaw swoją lokalizację – służy do rozpoznania dnia i nocy
-  var pressureTrend = null;     // zmiana ciśnienia w ostatnich ~3 h [hPa]
+  var LAT = 52.0, LON = 19.5;
+  var pressureTrend = null;
   var lastWx = null;
 
   function isNight(date) {
@@ -467,9 +481,9 @@
     var B = 360 / 365 * (N - 81) * rad;
     var decl = 23.44 * Math.sin(B) * rad;
     var cosH = Math.max(-1, Math.min(1, -Math.tan(LAT * rad) * Math.tan(decl)));
-    var half = Math.acos(cosH) / rad / 15;                                  // pół długości dnia [h]
-    var eot = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B); // równanie czasu [min]
-    var noon = 12 - LON / 15 - eot / 60;                                    // południe słoneczne [h UTC]
+    var half = Math.acos(cosH) / rad / 15;
+    var eot = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);
+    var noon = 12 - LON / 15 - eot / 60;
     var h = date.getUTCHours() + date.getUTCMinutes() / 60;
     return h < noon - half || h > noon + half;
   }
@@ -480,22 +494,18 @@
     return 243.12 * gamma / (17.62 - gamma);
   }
 
-  // Szacunek zachmurzenia z temperatury, wilgotności, pory dnia i ciśnienia.
-  // Opadów celowo NIE rozpoznajemy – wilgotność nie mówi, czy aktualnie pada.
   function classifyWeather(w, night) {
-    // Punkt rosy (wzór Magnusa): im bliżej temperatury powietrza, tym niższa podstawa chmur
     var gamma = Math.log(Math.max(w.hum, 1) / 100) + 17.62 * w.temp / (243.12 + w.temp);
     var dew = 243.12 * gamma / (17.62 - gamma);
-    var spread = w.temp - dew;                                   // 0 °C = powietrze nasycone
-    var c = 1 - (spread - 0.5) / 6;                              // 0 = bezchmurnie, 1 = całkowite zachmurzenie
+    var spread = w.temp - dew;
+    var c = 1 - (spread - 0.5) / 6;
 
-    if (night) c -= 0.15;                                        // w nocy wilgotność rośnie też przy czystym niebie
+    if (night) c -= 0.15;
     if (w.pres !== null) { if (w.pres >= 1020) c -= 0.15; else if (w.pres < 1005) c += 0.15; }
     if (pressureTrend !== null) { if (pressureTrend <= -2) c += 0.2; else if (pressureTrend >= 2) c -= 0.15; }
     c = Math.max(0, Math.min(1, c));
 
     var kind, label;
-
     if (c >= 0.75) { kind = 'cloudy'; label = 'Pochmurno'; }
     else if (c >= 0.3)  { kind = 'partly'; label = 'Częściowe zachmurzenie'; }
     else {
@@ -562,7 +572,6 @@
     if (fav) fav.href = 'data:image/svg+xml,' + encodeURIComponent(weatherSvg(w.kind, night, lastWx.temp, true));
   }
 
-  // Trend ciśnienia z ostatnich ~3 godzin (poprawia szacowanie zachmurzenia)
   function updateTrend() {
     fetch('https://api.thingspeak.com/channels/' + CHANNEL + '/fields/5.json?minutes=190&median=10')
       .then(function (r) { return r.json(); })
@@ -585,7 +594,6 @@
   /* =====================================================
      Aktualne dane
      ===================================================== */
-  // Offline: zamiast ostatnich (nieaktualnych) wartości pokazujemy "--", baterie bez danych i brak ikony pogody
   function clearValues() {
     ['temperature', 'humidity', 'pressure', 'outside_temperature', 'outside_humidity', 'outside_dew'].forEach(function (id) {
       $(id).textContent = '--';
@@ -603,7 +611,6 @@
         if (!data.feeds || !data.feeds.length) return;
         var f = data.feeds[0];
 
-        // Ostatni pomiar sprzed dłuższego czasu = stacja wyłączona: nie pokazujemy starych wartości
         var t = new Date(f.created_at);
         var ageMin = (Date.now() - t.getTime()) / 60000;
         if (ageMin > OFFLINE_MIN) {
@@ -614,27 +621,24 @@
           return;
         }
 
-        $('temperature').textContent = fmt(f.field1);
+        $('temperature').innerHTML = fmtTempHtml(f.field1);
         $('humidity').textContent    = fmt(f.field2);
         $('pressure').textContent    = fmt(f.field5);
 
-        // Niższe z dwóch napięć (0 / brak = nieprawidłowe)
         var v1 = parseFloat(f.field6) || 999;
         var v2 = parseFloat(f.field7) || 999;
         var vMin = Math.min(v1, v2);
         var pct = liIonPercent(vMin);
 
-        // Brak napięcia = brak odbioru z czujnika zewnętrznego, więc nie pokazujemy zer
         var rf = pct !== null;
         var outTemp = rf ? parseFloat(f.field3) : NaN;
         var outHum  = rf ? parseFloat(f.field4) : NaN;
-        $('outside_temperature').textContent = fmt(outTemp);
+        $('outside_temperature').innerHTML = fmtTempHtml(outTemp);
         $('outside_humidity').textContent    = fmt(outHum);
         $('outside_dew').textContent         = fmt(dewPoint(outTemp, outHum));
 
         renderBattery($('out-batt'), vMin, liIonPercent);
 
-        // Bateria stacji domowej (field8 z A0, pakiet 2S 18650: 4.65 V – 8.6 V)
         var v8 = parseFloat(f.field8);
         if (v8 >= 4.65 && v8 <= 8.6) renderBattery($('in-batt'), v8, liIonPercent2S);
         else renderMains($('in-batt'));
@@ -650,7 +654,6 @@
       })
       .catch(function (err) {
         console.error('Błąd pobierania danych:', err);
-        // Brak połączenia = po prostu Offline; podpis zostaje przy ostatnim znanym pomiarze
         if (!hasData) $('last-update').textContent = 'Brak danych';
         clearValues();
         setStatus('', 'Offline');
@@ -674,7 +677,6 @@
         { k: 'v2',   l: 'Zewn. A2',     c: '#9E6E00', toggleable: true } ] }
   ];
 
-  // Mediana w oknach czasowych (odporna na zera, gdy brak odbioru RF)
   var MEDIAN = { 1: 10, 7: 60, 30: 240, 183: 240, 365: 720, 1825: 1440 };
 
   function Chart(cfg, parent) {
@@ -734,7 +736,7 @@
   };
 
   Chart.prototype.fmtVal = function (v) {
-    return v === null || v === undefined ? '--' : v.toFixed(this.cfg.dec) + this.cfg.unit;
+    return v === null || v === undefined ? '--' : v.toFixed(this.cfg.dec).replace('.', ',') + this.cfg.unit;
   };
 
   Chart.prototype.buildLegend = function (hasData) {
@@ -749,7 +751,7 @@
         }
       }
       var range = last === null ? '' :
-        '<em>' + mn.toFixed(this.cfg.dec) + ' – ' + mx.toFixed(this.cfg.dec) + '</em>';
+        '<em>' + mn.toFixed(this.cfg.dec).replace('.', ',') + ' – ' + mx.toFixed(this.cfg.dec).replace('.', ',') + '</em>';
       var cls = 'it' + (se.toggleable ? ' toggleable' : '') + (this.hidden[se.k] ? ' off' : '');
       var attrs = se.toggleable ? ' data-k="' + se.k + '" title="' + (this.hidden[se.k] ? 'Kliknij, aby pokazać ' : 'Kliknij, aby ukryć ') + se.l + '"' : '';
       html += '<span class="' + cls + '"' + attrs + '><span class="sw" style="background:' + se.c + '"></span>' +
@@ -807,17 +809,15 @@
     var X = function (t) { return g.l + (t - t0) / (t1 - t0) * plotW; };
     var Y = function (v) { return g.t + (1 - (v - yr.min) / (yr.max - yr.min)) * plotH; };
 
-    // Siatka pozioma + etykiety osi Y
     ctx.strokeStyle = gridColor; ctx.lineWidth = 1;
     ctx.fillStyle = mutedColor; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
     var ticks = 4;
     for (var i = 0; i <= ticks; i++) {
       var val = yr.min + (yr.max - yr.min) * i / ticks, y = Math.round(Y(val)) + 0.5;
       ctx.beginPath(); ctx.moveTo(g.l, y); ctx.lineTo(g.w - g.r, y); ctx.stroke();
-      ctx.fillText(val.toFixed(this.cfg.dec), g.l - 6, y);
+      ctx.fillText(val.toFixed(this.cfg.dec).replace('.', ','), g.l - 6, y);
     }
 
-    // Etykiety osi X
     ctx.textBaseline = 'alphabetic';
     var xt = Math.max(2, Math.min(5, Math.floor(plotW / 90)));
     for (var j = 0; j <= xt; j++) {
@@ -826,7 +826,6 @@
       ctx.fillText(days <= 1 ? fmtHour(tt) : fmtDate(tt, false, days >= 183), X(tt), g.h - 6);
     }
 
-    // Serie
     var gapMs = this.stepMs * 3;
     for (var s = 0; s < this.cfg.series.length; s++) {
       var se = this.cfg.series[s];
@@ -851,19 +850,17 @@
           ctx.fillStyle = se.c; ctx.beginPath(); ctx.arc(sg[0][0], sg[0][1], 2, 0, 6.2832); ctx.fill();
           continue;
         }
-        // wypełnienie
         ctx.beginPath(); ctx.moveTo(sg[0][0], g.t + plotH);
         for (var a = 0; a < sg.length; a++) ctx.lineTo(sg[a][0], sg[a][1]);
         ctx.lineTo(sg[sg.length - 1][0], g.t + plotH); ctx.closePath();
         ctx.fillStyle = grad; ctx.fill();
-        // linia
+
         ctx.beginPath(); ctx.moveTo(sg[0][0], sg[0][1]);
         for (var b = 1; b < sg.length; b++) ctx.lineTo(sg[b][0], sg[b][1]);
         ctx.strokeStyle = se.c; ctx.lineWidth = 1.8; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
       }
     }
 
-    // Kursor
     if (this.hover !== null) {
       var row = rows[this.hover], hx = X(row.t);
       ctx.strokeStyle = cursorColor; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
@@ -888,7 +885,6 @@
     var t0 = rows[0].t, t1 = rows[rows.length - 1].t;
     var t = t0 + (px - g.l) / (g.w - g.l - g.r) * (t1 - t0);
 
-    // wyszukiwanie binarne najbliższego punktu
     var lo = 0, hi = rows.length - 1;
     while (hi - lo > 1) { var m = (lo + hi) >> 1; if (rows[m].t < t) lo = m; else hi = m; }
     var idx = Math.abs(rows[lo].t - t) <= Math.abs(rows[hi].t - t) ? lo : hi;
@@ -939,7 +935,7 @@
           var v1 = num(f.field6), v2 = num(f.field7);
           if (v1 !== null && v1 <= 0) v1 = null;
           if (v2 !== null && v2 <= 0) v2 = null;
-          var rf = v1 !== null || v2 !== null;   // brak napięcia = brak odbioru z czujnika zewnętrznego
+          var rf = v1 !== null || v2 !== null;
           return {
             t: new Date(f.created_at).getTime(),
             tIn: num(f.field1), hIn: num(f.field2),
@@ -952,7 +948,7 @@
       })
       .catch(function (err) {
         clearTimeout(timer);
-        if (myReq !== chartReq) return;   // zapytanie zastąpione nowszym
+        if (myReq !== chartReq) return;
         console.error('Błąd pobierania wykresów:', err);
         var text = err && err.name === 'AbortError' ? 'Przekroczono czas – wybierz krótszy zakres' : 'Nie udało się pobrać danych';
         chartObjs.forEach(function (c) { c.showMsg(text); });
