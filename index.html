@@ -167,6 +167,9 @@
   .batt .bp { color: var(--text); font-weight: 600; }
   .batt.low { animation: blink 1s ease-in-out infinite; }
   .batt.low .bp { color: var(--bad); }
+  .batt .plug { display: none; width: 13px; height: 13px; color: var(--ok); }
+  .batt.mains svg:not(.plug), .batt.mains .bv { display: none; }
+  .batt.mains .plug { display: block; }
   .bar.hum > i { background: #2f8cff; }
 
   .bar { height: 6px; border-radius: 999px; background: var(--border); margin-top: 8px; overflow: hidden; }
@@ -294,7 +297,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>
           W domu
         </div>
-        <div class="batt" id="in-batt" title="Bateria – brak danych"><svg viewBox="0 0 24 12" aria-hidden="true"><rect class="shell" x=".5" y=".5" width="20" height="11" rx="2"/><rect class="tip" x="21.5" y="4" width="2" height="4" rx=".5"/><rect class="seg" x="2.5" y="2.5" width="3.5" height="7" rx=".6"/><rect class="seg" x="7" y="2.5" width="3.5" height="7" rx=".6"/><rect class="seg" x="11.5" y="2.5" width="3.5" height="7" rx=".6"/><rect class="seg" x="16" y="2.5" width="3.5" height="7" rx=".6"/></svg><span class="bp">--</span><span class="bv"></span></div>
+        <div class="batt" id="in-batt" title="Bateria – brak danych"><svg viewBox="0 0 24 12" aria-hidden="true"><rect class="shell" x=".5" y=".5" width="20" height="11" rx="2"/><rect class="tip" x="21.5" y="4" width="2" height="4" rx=".5"/><rect class="seg" x="2.5" y="2.5" width="3.5" height="7" rx=".6"/><rect class="seg" x="7" y="2.5" width="3.5" height="7" rx=".6"/><rect class="seg" x="11.5" y="2.5" width="3.5" height="7" rx=".6"/><rect class="seg" x="16" y="2.5" width="3.5" height="7" rx=".6"/></svg><svg class="plug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0zM12 17v5"/></svg><span class="bp">--</span><span class="bv"></span></div>
       </div>
       <div class="hero">
         <div>
@@ -429,6 +432,14 @@
     chip.querySelector('.bv').textContent = pct === null ? '' : volts.toFixed(2) + ' V';
     chip.title = pct === null ? 'Bateria – brak danych' : 'Bateria: ' + pct + '% · ' + volts.toFixed(2) + ' V';
     return pct;
+  }
+
+  // Zasilanie z sieci: zamiast pustej baterii pokazujemy wtyczkę i opis
+  function renderMains(chip) {
+    renderBattery(chip, 999);
+    chip.classList.add('mains');
+    chip.querySelector('.bp').textContent = 'Zasilanie sieciowe';
+    chip.title = 'Stacja zasilana z sieci';
   }
 
   /* ---------- Generowana ikona pogody ---------- */
@@ -609,9 +620,10 @@
 
         renderBattery($('out-batt'), vMin);
 
-        // Bateria stacji domowej (field8 z A0) – ten sam kafelek co na zewnątrz; bez pola pokazuje "--"
+        // Bateria stacji domowej (field8 z A0). Stacja nadaje, ale brak napięcia baterii = zasilanie z sieci
         var v8 = parseFloat(f.field8);
-        renderBattery($('in-batt'), (v8 > 2 && v8 < 6) ? v8 : 999);
+        if (v8 >= 2.5 && v8 < 6) renderBattery($('in-batt'), v8);
+        else renderMains($('in-batt'));
 
         var pr = num(f.field5);
         lastWx = { temp: outTemp, hum: outHum, pres: (pr !== null && pr > 0) ? pr : null };
@@ -645,8 +657,7 @@
         { k: 'p',    l: 'Ciśnienie',    c: '#8a72f5' } ] },
     { title: 'Napięcie baterii', unit: ' V', dec: 2, minSpan: 0.3, series: [
         { k: 'v1',   l: 'Zewn. A1',     c: '#E0B422', toggleable: true },
-        { k: 'v2',   l: 'Zewn. A2',     c: '#9E6E00', toggleable: true },
-        { k: 'v3',   l: 'Stacja',       c: '#22b573', toggleable: true } ] }
+        { k: 'v2',   l: 'Zewn. A2',     c: '#9E6E00', toggleable: true } ] }
   ];
 
   // Mediana w oknach czasowych (odporna na zera, gdy brak odbioru RF)
@@ -911,17 +922,16 @@
         clearTimeout(timer);
         if (myReq !== chartReq) return;
         var rows = (data.feeds || []).map(function (f) {
-          var v1 = num(f.field6), v2 = num(f.field7), v3 = num(f.field8);
+          var v1 = num(f.field6), v2 = num(f.field7);
           if (v1 !== null && v1 <= 0) v1 = null;
           if (v2 !== null && v2 <= 0) v2 = null;
-          if (v3 !== null && v3 <= 0) v3 = null;
           var rf = v1 !== null || v2 !== null;   // brak napięcia = brak odbioru z czujnika zewnętrznego
           return {
             t: new Date(f.created_at).getTime(),
             tIn: num(f.field1), hIn: num(f.field2),
             tOut: rf ? num(f.field3) : null,
             hOut: rf ? num(f.field4) : null,
-            p: num(f.field5), v1: v1, v2: v2, v3: v3
+            p: num(f.field5), v1: v1, v2: v2
           };
         });
         chartObjs.forEach(function (c) { c.showMsg(''); c.setData(rows, med * 60000); });
