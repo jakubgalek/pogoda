@@ -126,7 +126,7 @@
     font-weight: 200;
     line-height: 1;
     letter-spacing: -1.5px;
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: proportional-nums;
   }
   .hero-val .num .frac {
     font-size: 1.75rem;
@@ -373,7 +373,7 @@
     var n = parseFloat(v);
     if (isNaN(n)) return '--';
     var t = Math.round(n * 10), a = Math.abs(t);   // bez "-0,0" i z właściwym minusem
-    return (t < 0 ? '-' : '') + Math.floor(a / 10) + '<span class="frac">,' + (a % 10) + '</span>';
+    return (t < 0 ? '-' : '') + Math.floor(a / 10) + '<span class="frac">.' + (a % 10) + '</span>';
   }
   function fmtV(v) { return v.toFixed(2).replace('.', ',') + ' V'; }
 
@@ -664,7 +664,7 @@
      Wykresy (canvas, bez bibliotek)
      ===================================================== */
   var CHARTS = [
-    { title: 'Temperatura', unit: ' °C', dec: 1, minSpan: 4, series: [
+    { title: 'Temperatura', unit: ' °C', dec: 1, dot: true, minSpan: 4, series: [
         { k: 'tOut', l: 'Na zewnątrz',  c: '#ff5a36', toggleable: true },
         { k: 'tIn',  l: 'W domu',       c: '#d97b62', toggleable: true } ] },
     { title: 'Wilgotność', unit: ' %', dec: 0, minSpan: 10, series: [
@@ -735,8 +735,13 @@
     this.draw();
   };
 
+  Chart.prototype.fmtNum = function (v) {
+    var t = v.toFixed(this.cfg.dec);
+    return this.cfg.dot ? t : t.replace('.', ',');
+  };
+
   Chart.prototype.fmtVal = function (v) {
-    return v === null || v === undefined ? '--' : v.toFixed(this.cfg.dec).replace('.', ',') + this.cfg.unit;
+    return v === null || v === undefined ? '--' : this.fmtNum(v) + this.cfg.unit;
   };
 
   Chart.prototype.buildLegend = function (hasData) {
@@ -751,7 +756,7 @@
         }
       }
       var range = last === null ? '' :
-        '<em>' + mn.toFixed(this.cfg.dec).replace('.', ',') + ' – ' + mx.toFixed(this.cfg.dec).replace('.', ',') + '</em>';
+        '<em>' + this.fmtNum(mn) + ' – ' + this.fmtNum(mx) + '</em>';
       var cls = 'it' + (se.toggleable ? ' toggleable' : '') + (this.hidden[se.k] ? ' off' : '');
       var attrs = se.toggleable ? ' data-k="' + se.k + '" title="' + (this.hidden[se.k] ? 'Kliknij, aby pokazać ' : 'Kliknij, aby ukryć ') + se.l + '"' : '';
       html += '<span class="' + cls + '"' + attrs + '><span class="sw" style="background:' + se.c + '"></span>' +
@@ -815,7 +820,7 @@
     for (var i = 0; i <= ticks; i++) {
       var val = yr.min + (yr.max - yr.min) * i / ticks, y = Math.round(Y(val)) + 0.5;
       ctx.beginPath(); ctx.moveTo(g.l, y); ctx.lineTo(g.w - g.r, y); ctx.stroke();
-      ctx.fillText(val.toFixed(this.cfg.dec).replace('.', ','), g.l - 6, y);
+      ctx.fillText(this.fmtNum(val), g.l - 6, y);
     }
 
     ctx.textBaseline = 'alphabetic';
@@ -914,10 +919,36 @@
     for (var i = 0; i < CHARTS.length; i++) chartObjs.push(new Chart(CHARTS[i], root));
   }
 
+  function mapFeeds(data) {
+    return (data.feeds || []).map(function (f) {
+      var v1 = num(f.field6), v2 = num(f.field7);
+      if (v1 !== null && v1 <= 0) v1 = null;
+      if (v2 !== null && v2 <= 0) v2 = null;
+      var rf = v1 !== null || v2 !== null;
+      return {
+        t: new Date(f.created_at).getTime(),
+        tIn: num(f.field1), hIn: num(f.field2),
+        tOut: rf ? num(f.field3) : null,
+        hOut: rf ? num(f.field4) : null,
+        p: num(f.field5), v1: v1, v2: v2
+      };
+    }).filter(function (r) {
+      return r.tIn !== null || r.hIn !== null || r.tOut !== null || r.hOut !== null ||
+             r.p !== null || r.v1 !== null || r.v2 !== null;
+    });
+  }
+
   function loadCharts() {
+    // ThingSpeak zwraca max 8000 surowych odczytow, a stacja wysyla gesto, wiec
+    // dla zakresow > 1 doby: dzienna mediana dla calego zakresu (median=1440)
+    // + godzinowa mediana z ostatnich 3 dni, sklejone w jeden wykres.
+    var short = days <= 1;
     var med = MEDIAN[days] || 60;
-    var url = 'https://api.thingspeak.com/channels/' + CHANNEL + '/feeds.json?days=' + days +
-              '&median=' + med + '&round=2&results=8000';
+    var base = 'https://api.thingspeak.com/channels/' + CHANNEL + '/feeds.json?';
+    var urls = short
+      ? [base + 'days=' + days + '&median=' + med + '&round=2']
+      : [base + 'days=' + days + '&median=1440&round=2', base + 'days=3&median=60&round=2'];
+    var stepMs = (short ? med : 1440) * 60000;
     chartObjs.forEach(function (c) { c.showMsg('Ładowanie…'); });
 
     var myReq = ++chartReq;
@@ -926,25 +957,29 @@
     chartAbort = ctrl;
     var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 45000);
 
-    fetch(url, ctrl ? { signal: ctrl.signal } : undefined)
-      .then(function (r) { return r.json(); })
-      .then(function (data) {
+    function get(url, optional) {
+      return fetch(url, ctrl ? { signal: ctrl.signal } : undefined)
+        .then(function (r) { return r.json(); })
+        .then(mapFeeds)
+        .catch(function (err) {
+          if (optional && !(err && err.name === 'AbortError')) return [];
+          throw err;
+        });
+    }
+
+    var reqs = [get(urls[0], false)];
+    if (urls[1]) reqs.push(get(urls[1], true));
+
+    Promise.all(reqs)
+      .then(function (res) {
         clearTimeout(timer);
         if (myReq !== chartReq) return;
-        var rows = (data.feeds || []).map(function (f) {
-          var v1 = num(f.field6), v2 = num(f.field7);
-          if (v1 !== null && v1 <= 0) v1 = null;
-          if (v2 !== null && v2 <= 0) v2 = null;
-          var rf = v1 !== null || v2 !== null;
-          return {
-            t: new Date(f.created_at).getTime(),
-            tIn: num(f.field1), hIn: num(f.field2),
-            tOut: rf ? num(f.field3) : null,
-            hOut: rf ? num(f.field4) : null,
-            p: num(f.field5), v1: v1, v2: v2
-          };
-        });
-        chartObjs.forEach(function (c) { c.showMsg(''); c.setData(rows, med * 60000); });
+        var rows = res[0];
+        if (res[1] && res[1].length) {
+          var cut = res[1][0].t;
+          rows = rows.filter(function (r) { return r.t < cut; }).concat(res[1]);
+        }
+        chartObjs.forEach(function (c) { c.showMsg(''); c.setData(rows, stepMs); });
       })
       .catch(function (err) {
         clearTimeout(timer);
@@ -959,6 +994,7 @@
     var b = e.target.closest('button');
     if (!b) return;
     days = parseInt(b.getAttribute('data-days'), 10);
+    try { localStorage.setItem('chart_days', String(days)); } catch (err) {}
     var all = this.querySelectorAll('button');
     for (var i = 0; i < all.length; i++) all[i].classList.toggle('active', all[i] === b);
     loadCharts();
@@ -971,6 +1007,16 @@
   });
 
   applyTheme(document.documentElement.getAttribute('data-theme') || 'dark');
+  try {
+    var savedDays = parseInt(localStorage.getItem('chart_days'), 10);
+    if ([1, 7, 30, 183, 365, 1825].indexOf(savedDays) !== -1) {
+      days = savedDays;
+      var rb = $('range').querySelectorAll('button');
+      for (var ri = 0; ri < rb.length; ri++) {
+        rb[ri].classList.toggle('active', parseInt(rb[ri].getAttribute('data-days'), 10) === days);
+      }
+    }
+  } catch (e) {}
   buildCharts();
   loadCharts();
   setInterval(loadCharts, 300000);
